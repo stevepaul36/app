@@ -792,3 +792,12 @@ body.decorating .home-tools { display: none; }
   .ctl[data-tip]:hover::before { content: attr(data-tip); position: absolute; right: calc(100% + 10px); top: 50%; transform: translateY(-50%); padding: 5px 10px; border-radius: 10px; background: var(--ink); color: #fff; font: 700 12px/1.2 var(--display); white-space: nowrap; pointer-events: none; box-shadow: 0 4px 12px rgba(28,54,92,.25); }
   .ctl:hover:not(:disabled) { transform: translateY(-2px); }
 }
+/* the green door prompt keeps clear of the round buttons and of you */
+@media (max-width: 599px) and (orientation: portrait) {
+  .go-prompt { top: calc(132px + var(--safe-t)); bottom: auto; }
+  body:has(#go-prompt:not(.hidden)) :is(.toast, .hint) { top: calc(196px + var(--safe-t)); }
+  body:has(#go-prompt:not(.hidden) .alt) :is(.toast, .hint) { top: calc(256px + var(--safe-t)); }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .go-prompt { top: calc(10px + env(safe-area-inset-top)); bottom: auto; }
+}
