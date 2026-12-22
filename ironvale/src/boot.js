@@ -1,0 +1,4 @@
+import { loadAssets } from './gfx.js';
+const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+const fonts = Promise.race([Promise.all(['700 20px "Barlow Condensed"', '800 40px "Barlow Condensed"'].map(f => document.fonts.load(f))).catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+loadAssets({ touch, aniso: touch ? 4 : 8 }, k => { $('load').querySelector('i').style.width = k * 80 + '%'; }).then(async () => { await fonts; $('load').querySelector('p').textContent = 'Building the city'; await new Promise(r => setTimeout(r, 60)); await import('./main.js'); $('load').remove(); }).catch(e => { console.error(e); $('load').querySelector('p').textContent = 'Something went wrong while loading. Reload the page to try again.'; });

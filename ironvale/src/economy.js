@@ -7,7 +7,11 @@ export const DISTRICTS = [
   { name: 'Foundry', color: '#e58a2e', base: 580 },
   { name: 'Uptown', color: '#d9433f', base: 760 },
   { name: 'The Crown', color: '#5b6fe0', base: 1000 },
+  { name: 'Old Willowvale', color: '#7fb069', base: 380 },
+  { name: 'Bluewater', color: '#3f8fae', base: 520 },
 ];
+// Willowvale's blocks, tied to buildings on its own map
+const TOWN = [['home-1', 6, 'Mosslight Cottage'], ['home-5', 6, 'Clover House'], ['library', 6, 'Fernhill Library'], ['cafe', 6, 'Little Acorn Café'], ['theatre', 7, 'The Lantern Theatre'], ['home-10', 7, 'Acorn Court'], ['marina', 7, 'Bluewater Marina'], ['home-11', 7, 'Marina View Villa']];
 // F Fang HQ, C Claw HQ, G Guard station, P plaza, A armoury, B black market, M clinic, K garage, X park, 0-5 districts
 export const CITY = ['F00X33', '00A33K', '11XP44', '11GX44', 'B22M55', 'X2255C'];
 const NAMES = [
@@ -26,8 +30,9 @@ export function newEconomy() {
     const d = +ch, n = seen[d] = (seen[d] ?? -1) + 1;
     props.push({ id: props.length, name: NAMES[d][n], d, r, c, price: DISTRICTS[d].base + n * 40, owner: null, level: 0, guards: 0 });
   }));
+  TOWN.forEach(([town, d, name], k) => props.push({ id: props.length, name, d, r: -1, c: -1, town, price: DISTRICTS[d].base + (k % 4) * 40, owner: null, level: 0, guards: 0 }));
   const E = { props, money: { you: 600, fang: 1400, claw: 1700 }, war: { fang: false, claw: false }, out: { fang: false, claw: false }, honor: 0, day: 1, stats: { ko: 0, captured: 0, defended: 0, helped: 0, rent: 0 } };
-  for (const [who, d, count] of [['fang', 0, 2], ['fang', 3, 1], ['claw', 5, 2], ['claw', 4, 1]]) props.filter(p => p.d === d).slice(0, count).forEach(p => { p.owner = who; p.level = 1; });
+  for (const [who, d, count] of [['fang', 0, 2], ['fang', 3, 1], ['claw', 5, 2], ['claw', 4, 1], ['fang', 6, 1], ['claw', 7, 1]]) props.filter(p => p.d === d).slice(0, count).forEach(p => { p.owner = who; p.level = 1; });
   return E;
 }
 export const owned = (E, who) => E.props.filter(p => p.owner === who);
