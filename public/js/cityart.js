@@ -1,7 +1,8 @@
 // Hand-drawn (in code) art for the island towns: themed buildings, landmarks, trees, lamps and ground.
 // Everything is original and built from simple lit boxes, roofs and shapes, like the rest of Willowvale.
 import { P, TW, TH, Sprite, poly, box, faceJ, faceI, fp, rectOn, windowOn, lit, NI, NJ, NUP, darken, lighten, mix, edge, roundRect,
-  gableRoof, hipRoof, doorOn, awningOn, signOn, bounds, drawVenue, drawHouse, drawApartment, blob, canopy } from './art.js';
+  gableRoof, hipRoof, doorOn, awningOn, signOn, bounds, drawVenue, drawHouse, drawApartment, blob, canopy, noteWindow } from './art.js';
+import { bark, weatherSprite } from './realism.js';
 import { rng } from './world.js';
 
 const doorFace = (o, f) => (o.door === 'i' ? f.i : f.j);
@@ -69,6 +70,7 @@ function chhatri(ctx, cx, cy, z, s, col) { // little domed rooftop kiosk on four
 }
 function glassGrid(ctx, f, cols, rows, tint = '#9ED8F5', frame = '#E8F4FA', lightOn = 0) {
   rectOn(ctx, f, 0, 0, 1, 1, tint, null, 0.002);
+  for (let a = 0; a < cols; a++) for (let b = 0; b < rows; b++) noteWindow(f, (a + 0.1) / cols, (b + 0.12) / rows, (a + 0.9) / cols, (b + 0.88) / rows);
   const g0 = fp(f, 0.5, 1), g1 = fp(f, 0.5, 0);
   const [ax, ay] = P(...g0), [bx, by] = P(...g1);
   const grad = ctx.createLinearGradient(ax, ay, bx, by);
@@ -776,14 +778,14 @@ export function cityBuildingSprite(o) {
   const tw = o.style === 'tower' || o.style === 'skyscraper' || o.style === 'condo';
   const tall = tw ? towerFloors(o) * FHT + 110 : TALL[o.style] || 220;
   const [a, b, c, d] = bounds(o.w, o.d, tall);
-  return new Sprite(a - 30, b, c + 30, d, ctx => { if (fn) fn(ctx, o); else drawVenue(ctx, o); });
+  return new Sprite(a - 30, b, c + 30, d, ctx => { if (fn) fn(ctx, o); else drawVenue(ctx, o); weatherSprite(ctx, a - 36, b - 6, c - a + 72, d - b + 12, tall); });
 }
 
 // ---------- landmarks ----------
 // The Old Garden in its five looks: overgrown, cleared, paths, flower beds, and finished with a gazebo.
 function oldGarden(ctx, o) {
   const st = o.stage || 0, W2 = o.w, D2 = o.d;
-  poly(ctx, [[0, 0, 0], [W2, 0, 0], [W2, D2, 0], [0, D2, 0]], st === 0 ? '#9DB36A' : '#B9D98A', '#7F9A55');
+  poly(ctx, [[0, 0, 0], [W2, 0, 0], [W2, D2, 0], [0, D2, 0]], st === 0 ? '#8A8F4A66' : '#9DB86A55', '#6F7F4A55');
   const r = rng(321);
   // fence: broken at first, mended later
   for (let k = 0; k <= 12; k++) { const t = k / 12; for (const [x, y] of [[t * W2, 0.02], [0.02, t * D2]]) { if (st === 0 && r() < 0.35) continue; const [px, py] = P(x, y, 0); ctx.fillStyle = st === 0 ? '#9C8160' : '#FFF4E0'; ctx.fillRect(px - 1.5, py - (st === 0 ? 10 + r() * 6 : 18), 3, st === 0 ? 10 + r() * 6 : 18); } }
@@ -1010,16 +1012,14 @@ export function cityTreeSprite(kind, seed) {
       canopy(ctx, [[0, -64, 20], [-14, -54, 14], [14, -54, 14], [0, -80, 14]], '#4FAE5A', r);
       return;
     }
-    // trunk
-    ctx.fillStyle = kind === 'cherry' ? '#6E4A3A' : '#8C5A3C'; ctx.strokeStyle = '#5E3A26'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(-7, 0); ctx.quadraticCurveTo(-3, -24, -5, -46); ctx.lineTo(5, -46); ctx.quadraticCurveTo(3, -24, 7, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    bark(ctx, 7, 5, 58, kind === 'cherry' ? '#5E463C' : '#7A5A43', r);
     if (kind === 'banyan') {
       const blobs = [[0, -84, 36], [-34, -70, 28], [34, -68, 28], [-16, -108, 26], [18, -104, 26], [-50, -60, 20], [50, -58, 20]];
-      canopy(ctx, blobs, '#3F8F4E', r);
+      canopy(ctx, blobs, '#4B7A3C', r);
       ctx.strokeStyle = '#7A5A44'; ctx.lineWidth = 1.6; for (let k = 0; k < 9; k++) { const x = -46 + k * 11; ctx.beginPath(); ctx.moveTo(x, -56); ctx.lineTo(x + (r() - 0.5) * 4, -6 - r() * 10); ctx.stroke(); }
       return;
     }
-    const base = kind === 'maple' ? ['#E8823A', '#D9533A', '#F2A93B', '#C9452E'][Math.floor(r() * 4)] : '#F7B8D0';
+    const base = kind === 'maple' ? ['#CC7430', '#B84A30', '#D69A3A', '#A83E2C'][Math.floor(r() * 4)] : '#EDB2C6';
     const blobs = [[0, -78, 30], [-24, -62, 22], [24, -60, 22], [-12, -100, 20], [14, -96, 20], [0, -54, 20]];
     canopy(ctx, blobs, base, r);
     if (kind === 'cherry') for (let k = 0; k < 22; k++) blob(ctx, (r() - 0.5) * 64, -46 - r() * 66, 2.2, r() < 0.5 ? '#FFFFFF' : '#F06A9A');

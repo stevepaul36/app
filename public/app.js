@@ -1,6 +1,7 @@
 // Willowvale: the illustrated animal city. Canvas 2D engine + phone-first UI.
 import { N, T, rng, buildWorld, findPath, nearestWalkable, stepOK, DISTRICTS, districtAt, HOMES, VENUES, NEIGHBOURS } from './js/world.js';
 import * as A from './js/art.js';
+import * as R from './js/realism.js';
 import * as F from './js/furniture.js';
 import { buildHome, O as HOME_O, ROOM as HOME_ROOM, HOME_LAYOUTS, GARDEN_LAYOUTS } from './js/home.js';
 import { buildInterior, KIT_OF, STAFF_TITLE, GAMES } from './js/interiors.js';
@@ -149,20 +150,33 @@ function tileSpr(type, i, j) {
   return tileCache.get(k);
 }
 const treeCache = new Map();
-function treeSpr(kind, seed) { const k = kind + (seed % 5); if (!treeCache.has(k)) treeCache.set(k, CA.CITY_TREES.has(kind) ? CA.cityTreeSprite(kind, seed % 5) : A.treeSprite(kind, seed % 5)); return treeCache.get(k); }
+function treeSpr(kind, seed) { const k = kind + (seed % 5) + ':' + treeSeason; if (!treeCache.has(k)) treeCache.set(k, CA.CITY_TREES.has(kind) ? CA.cityTreeSprite(kind, seed % 5) : A.treeSprite(kind, seed % 5, treeSeason)); return treeCache.get(k); }
+// Leaves turn with the seasons: swap every tree's picture when a new one begins.
+let treeSeason = L.seasonOf(dayOf(S.progress.clock));
+A.setSnowyRoofs(treeSeason === 3);
+function turnSeason() {
+  const now = L.seasonOf(gameDay()); if (now === treeSeason) return;
+  const roofs = (now === 3) !== (treeSeason === 3); treeSeason = now; treeCache.clear(); A.setSnowyRoofs(now === 3);
+  const lists = new Set([things, cityThings, homeThings, ...Object.values(CITIES).map(r => r.things)]);
+  for (const list of lists) for (const t of list || []) {
+    if (!t.o) continue;
+    if (t.o.kind === 'tree') t.sprite = treeSpr(t.o.tree, t.o.seed);
+    else if (roofs && BUILDING_KINDS.includes(t.o.kind)) t.sprite = t.o.style ? CA.cityBuildingSprite(t.o) : A.buildingSprite(t.o);
+  }
+}
 const smallCache = new Map();
 function smallSpr(kind, seed, face, art) {
   const k = kind + (art || '') + (kind === 'bench' ? face : seed % 6);
   if (!smallCache.has(k)) smallCache.set(k, art === 'marigold' ? CA.marigoldSprite(seed % 6) : art ? CA.cityLampSprite(art, seed % 6) : A.smallSprite(kind, seed % 6, face));
   return smallCache.get(k);
 }
-const TREE_SHADOW = A.treeShadow();
 
 // Static scene objects with their art. Each town builds its own set the first time you visit.
 let things = [];
 let flats = [];
 let venuesById = {};
 const BUILDING_KINDS = ['house', 'apartment', 'villa', 'venue', 'shop', 'myhome'];
+const shadowOf = (w, d, h) => ({ w, d, h }); // cast live, so it follows the sun
 function makeThings(wd) {
   const list = [], flatList = [], byId = {};
   for (const o of wd.objects) {
@@ -172,11 +186,11 @@ function makeThings(wd) {
     if (o.kind === 'venue') byId[o.id] = o;
     if (o.flatArt) { flatList.push({ d: o, obj: o, x: o.i, y: o.j, sprite: CA.flatSprite(o) }); continue; }
     if (BUILDING_KINDS.includes(o.kind)) {
-      if (o.style) { t.sprite = CA.cityBuildingSprite(o); const m = CA.styleMeta(o); t.top = m.top; t.shadow = A.shadowSprite(o.w, o.d, m.shadow); }
+      if (o.style) { t.sprite = CA.cityBuildingSprite(o); const m = CA.styleMeta(o); t.top = m.top; t.shadow = shadowOf(o.w, o.d, m.shadow); }
       else {
         t.sprite = A.buildingSprite(o);
         const hh = { house: 120, myhome: 120, apartment: 200, villa: 140, venue: 140, shop: 120 }[o.kind];
-        t.shadow = A.shadowSprite(o.w, o.d, hh);
+        t.shadow = shadowOf(o.w, o.d, hh);
         t.top = { house: 130, myhome: 130, apartment: 230, villa: 160, venue: 165, shop: 135 }[o.kind];
         if (o.vstyle) t.top = 50 + (o.vstyle.floors || 2) * 44;
         if (o.id === 'station') t.top = 90;
@@ -185,14 +199,14 @@ function makeThings(wd) {
     } else if (o.kind === 'landmark') {
       if (o.flat) { flatList.push({ d: o, obj: o, x: o.i, y: o.j, sprite: CA.landmarkSprite(o) }); continue; }
       t.sprite = CA.landmarkSprite(o); t.top = CA.LM_TOP[o.lm] || 0; t.interactive = !o.deco;
-      if (!o.deco && o.lm !== 'rangoli') t.shadow = A.shadowSprite(o.w, o.d, Math.min(160, t.top * 0.6));
+      if (!o.deco && o.lm !== 'rangoli') t.shadow = shadowOf(o.w, o.d, Math.min(160, t.top * 0.6));
     } else if (o.kind === 'busstop') { t.sprite = CA.busStopSprite(); t.top = 100; }
     else if (o.kind === 'boathire') { t.sprite = CA.boatHireSprite(); t.top = 90; }
     else if (o.kind === 'fountain') { t.sprite = A.fountainSprite(); t.live = 'fountain'; }
-    else if (o.kind === 'clock') { t.sprite = A.clockSprite(); t.shadow = A.shadowSprite(1, 1, 120); t.live = 'clock'; t.top = 240; }
+    else if (o.kind === 'clock') { t.sprite = A.clockSprite(); t.shadow = shadowOf(1, 1, 120); t.live = 'clock'; t.top = 240; }
     else if (o.kind === 'board') { t.sprite = A.boardSprite(); }
     else if (o.kind === 'sunwheel') { t.sprite = A.sunwheelBase(); t.live = 'sunwheel'; t.top = 280; }
-    else if (o.kind === 'windmill') { t.sprite = A.windmillBase(); t.live = 'windmill'; t.shadow = A.shadowSprite(2, 2, 90); t.top = 200; }
+    else if (o.kind === 'windmill') { t.sprite = A.windmillBase(); t.live = 'windmill'; t.shadow = shadowOf(2, 2, 90); t.top = 200; }
     list.push(t);
   }
   addDecor(list, flatList, wd.decor);
@@ -1255,7 +1269,6 @@ function insideCount(place) { let c = 0; for (const n of cityNpcs) if (n.pose ==
 
 // Butterflies and birds for life in the air.
 const butterflies = Array.from({ length: 8 }, (_, k) => ({ cx: [14, 17, 8, 12, 27, 5, 18, 30][k] + 0.5, cy: [12, 19, 27, 32, 8, 35, 36, 14][k] + 0.5, seed: k * 1.7, col: ['#FFC83D', '#F0587A', '#FFFFFF', '#8E7CE0'][k % 4] }));
-const clouds = Array.from({ length: 5 }, (_, k) => ({ x: k * 11 - 6, y: (k * 17) % 40, r: 3 + (k % 3) }));
 let birds = null;
 
 // ---------- view ----------
@@ -1323,13 +1336,21 @@ function gradients() {
   const sun = ctx.createRadialGradient(W * 0.15, -H * 0.1, 0, W * 0.15, -H * 0.1, Math.max(W, H) * 1.1);
   sun.addColorStop(0, 'rgba(255,236,190,.28)'); sun.addColorStop(0.5, 'rgba(255,236,190,.06)'); sun.addColorStop(1, 'rgba(40,70,110,.10)');
   const garden = ctx.createLinearGradient(0, 0, 0, H);
-  garden.addColorStop(0, '#BDE7C4'); garden.addColorStop(1, '#8FCB78');
+  garden.addColorStop(0, '#B9CFA0'); garden.addColorStop(1, '#7FA35C');
   grads = { w: W, h: H, sea, sun, garden };
   return grads;
 }
+// How grey, wet and snowy it is right now. Each eases in and out, so weather rolls over the island instead of switching.
+const sky = { grey: 0, wet: 0, rain: 0, set: false };
+function updateSky(dt) {
+  const w = weatherNow(), want = { grey: w === 'sunny' ? 0 : w === 'cloudy' ? 0.45 : 0.85, rain: w === 'rain' ? 1 : 0, wet: w === 'rain' ? 1 : 0 };
+  const speed = { grey: 0.25, rain: 0.35, wet: want.wet ? 0.12 : 0.02 };
+  for (const k in want) sky[k] = sky.set ? sky[k] + Math.max(-dt * speed[k], Math.min(dt * speed[k], want[k] - sky[k])) : want[k];
+  sky.set = true;
+}
 function drawSea() {
   if (world.interior) { ctx.fillStyle = gradients().garden; ctx.fillRect(0, 0, W, H); return; }
-  ctx.fillStyle = gradients().sea; ctx.fillRect(0, 0, W, H);
+  R.drawSea(ctx, W, H, cam, S.settings.reduced ? 0 : time, sky.grey, !S.settings.saver);
 }
 
 // One bad frame must never stop the game: log it and keep the loop running.
@@ -1344,8 +1365,8 @@ function frame(now) {
 // Text size for words drawn on the map (place names, speech bubbles, player names).
 const textScale = () => (S.settings.bigText ? 1.25 : 1);
 function drawFrame(now) {
-  const dt = S.sheet === 'pause' ? 0 : Math.min(0.05, (now - t0) / 1000); t0 = now; time += S.settings.reduced ? dt * 0.4 : dt;
-  update(dt);
+  const dt = S.sheet === 'pause' ? 0 : Math.max(0, Math.min(0.05, (now - t0) / 1000)); t0 = now; time += S.settings.reduced ? dt * 0.4 : dt;
+  update(dt); updateSky(dt); turnSeason();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   drawSea();
   const z = cam.zoom;
@@ -1356,71 +1377,42 @@ function drawFrame(now) {
 
   const indoor = !!world.interior;
   const fancy = !S.settings.saver; // battery saver skips purely decorative effects
-  // sea sparkle
-  if (!indoor && fancy) {
-  ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 2 * z; ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (let j = j0 - 6; j <= j1 + 6; j += 2) for (let i = i0 - 6; i <= i1 + 6; i += 2) {
-    if (world.get(i, j) !== T.SEA) continue;
-    const ph = Math.sin(time * 1.3 + i * 1.7 + j * 2.3);
-    if (ph < 0.45) continue;
-    const [sx, sy] = toScreen(i + 0.5 + ((i * 7 + j) % 3) * 0.3, j + 0.5);
-    const w = 9 * z * (ph - 0.3) * 1.4;
-    ctx.moveTo(sx - w, sy); ctx.quadraticCurveTo(sx, sy - 4 * z, sx + w, sy);
-  }
-  ctx.stroke();
-  }
-
-  // ground tiles, cliffs and foam
-  const sea = (i, j) => !indoor && world.get(i, j) === T.SEA;
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const t = world.get(i, j);
-    if (t === T.SEA) continue;
-    const [sx, sy] = toScreen(i, j);
-    if (sea(i + 1, j) || sea(i, j + 1)) {
-      const drop = 22 * z;
-      ctx.fillStyle = '#D8B878';
-      if (sea(i + 1, j)) { const [ax, ay] = toScreen(i + 1, j), [bx, by] = toScreen(i + 1, j + 1); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(bx, by + drop); ctx.lineTo(ax, ay + drop); ctx.fill(); }
-      ctx.fillStyle = '#E5C88A';
-      if (sea(i, j + 1)) { const [ax, ay] = toScreen(i, j + 1), [bx, by] = toScreen(i + 1, j + 1); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(bx, by + drop); ctx.lineTo(ax, ay + drop); ctx.fill(); }
-    }
-    if (t === T.POND) drawPond(i, j, sx, sy, z);
-    else tileSpr(world.skin?.[t] ?? t, i, j).draw(ctx, sx, sy, z);
-  }
-  // edges: path curbs and shoreline foam
-  ctx.lineCap = 'round';
-  const roadEdge = (a, b) => { const n = world.get(a, b); return n !== T.PATH && n !== T.PLAZA && n !== T.DOCK && n !== T.SEA; };
-  ctx.beginPath();
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const t = world.get(i, j); if (t === T.PATH || t === T.PLAZA) edgeLines(i, j, roadEdge); }
-  ctx.strokeStyle = 'rgba(170,128,70,.42)'; ctx.lineWidth = 2.2 * z; ctx.stroke();
+  // the island itself: terrain painted in chunks, then surf, pond ripples and puddles that move
+  const hour = hourOf(S.progress.clock);
   if (!indoor) {
-  ctx.beginPath();
-  const foam = 22 * z + Math.sin(time * 1.6) * 3 * z;
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const t = world.get(i, j); if (t !== T.SEA) edgeLines(i, j, sea, foam); }
-  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = (3.2 + Math.sin(time * 2) * 0.8) * z; ctx.stroke();
-  }
-  // cloud shadows drift across the island
-  if (!S.settings.reduced && !indoor && fancy) {
-    ctx.fillStyle = 'rgba(30,60,90,.07)';
-    for (const c of clouds) {
-      const x = ((c.x + time * 0.35) % 60) - 8, y = c.y;
-      const [sx, sy] = toScreen(x, y);
-      ctx.beginPath(); ctx.ellipse(sx, sy, c.r * 60 * z, c.r * 26 * z, 0, 0, 7); ctx.fill();
-    }
+    const ground = R.groundFor(world, L.seasonOf(gameDay())), view = [cam.x - W / 2 / z, cam.y - H / 2 / z, cam.x + W / 2 / z, cam.y + H / 2 / z];
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-cam.x, -cam.y);
+    ground.draw(ctx, view, z, DPR);
+    R.drawSurf(ctx, ground, time, view, S.settings.reduced);
+    ctx.restore();
+    if (fancy) R.drawPondShine(ctx, ground, W, H, cam, S.settings.reduced ? 0 : time, sky.grey);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (world.get(i, j) === T.POND) drawPond(i, j, ...toScreen(i, j), z);
+    R.drawPuddles(ctx, toScreen, world, [i0, i1, j0, j1], z, time, sky.wet, sky.rain > 0.3 && !S.settings.reduced);
+    if (!S.settings.reduced && fancy) R.drawCloudShadows(ctx, toScreen, z, time, 0.16 + sky.grey * 0.12);
+  } else {
+    const yard = world === homeWorld; // your garden gets the same living lawn as the town
+    if (yard) { ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-cam.x, -cam.y); R.groundFor(world, L.seasonOf(gameDay()), true).draw(ctx, [cam.x - W / 2 / z, cam.y - H / 2 / z, cam.x + W / 2 / z, cam.y + H / 2 / z], z, DPR); ctx.restore(); }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const t = world.get(i, j); if (t !== T.SEA && !(yard && (t === T.GRASS || t === T.PATH))) tileSpr(world.skin?.[t] ?? t, i, j).draw(ctx, ...toScreen(i, j), z); }
+    ctx.lineCap = 'round'; ctx.beginPath();
+    const roadEdge = (a, b) => { const n = world.get(a, b); return n !== T.PATH && n !== T.PLAZA && n !== T.DOCK && n !== T.SEA; };
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const t = world.get(i, j); if (t === T.PATH || t === T.PLAZA) edgeLines(i, j, roadEdge); }
+    if (!yard) { ctx.strokeStyle = 'rgba(120,96,60,.42)'; ctx.lineWidth = 2.2 * z; ctx.stroke(); }
   }
   // shadows and flat decorations
   const pad = 260 * z;
   const onScreen = (sx, sy, r = pad) => sx > -r && sx < W + r && sy > -r && sy < H + r * 1.5;
-  ctx.globalAlpha = 0.22;
+  const solids = [], rounds = [];
   for (const t of things) {
     if (!t.shadow && !t.treeShadow) continue;
     const [sx, sy] = toScreen(t.ax, t.ay);
-    if (!onScreen(sx, sy)) continue;
-    (t.shadow || TREE_SHADOW).draw(ctx, sx, sy, z);
+    if (!onScreen(sx, sy, 420 * z)) continue;
+    if (t.shadow) solids.push({ x: t.ax + 0.1, y: t.ay + 0.1, w: t.shadow.w - 0.2, d: t.shadow.d - 0.2, h: t.shadow.h });
+    else rounds.push({ x: t.ax, y: t.ay, h: 78 * (t.o.grow || 1), r: 40 * (t.o.grow || 1), trunk: true });
   }
-  ctx.globalAlpha = 1;
+  if (!indoor) for (const c of [player, ...npcs, ...shownPeers()]) if (c.pose !== 'inside' && !c.boat && !c.using) { const [sx, sy] = toScreen(c.x, c.y); if (onScreen(sx, sy, 100)) rounds.push({ x: c.x, y: c.y, h: 58, r: 13 }); }
+  R.drawShadows(ctx, toScreen, z, R.sunAt(indoor ? 11 : hour), solids, rounds, 1 - sky.grey * 0.65);
   if (world === cityWorld && C) drawWorn(z);
-  for (const f of flats) { const [sx, sy] = toScreen(f.x, f.y); if (onScreen(sx, sy, (f.obj ? 420 : 80) * z)) { f.sprite.draw(ctx, sx, sy, z); if (f.furn && f.furn.type === 'plot') drawPlotLive(f, sx, sy, z); } }
+  for (const f of flats) { if (treeSeason === 3 && !indoor && f.d && f.d.kind === 'flowers') continue; const [sx, sy] = toScreen(f.x, f.y); if (onScreen(sx, sy, (f.obj ? 420 : 80) * z)) { f.sprite.draw(ctx, sx, sy, z); if (f.furn && f.furn.type === 'plot') drawPlotLive(f, sx, sy, z); } }
   drawPickups(z);
   if (world === homeWorld) drawDecorGrid(z);
   if (marker) {
@@ -1464,6 +1456,10 @@ function drawFrame(now) {
     const f = Math.abs(Math.sin(time * 14 + b.seed)) * 0.8 + 0.2;
     ctx.fillStyle = b.col; ctx.beginPath(); ctx.ellipse(sx - 3 * z * f, sy, 3.5 * z * f, 3 * z, 0, 0, 7); ctx.ellipse(sx + 3 * z * f, sy, 3.5 * z * f, 3 * z, 0, 0, 7); ctx.fill();
   }
+  if (sceneName === 'home') { drawVisitors(z); drawFarm(z); }
+  drawPet(z);
+  drawDaylight(z);
+  // words, badges and speech go on top of the light, so they stay easy to read at night
   for (const c of [player, ...npcs, ...shownPeers()]) {
     if (!c.emote) continue;
     const [sx, sy] = toScreen(c.x, c.y);
@@ -1484,28 +1480,47 @@ function drawFrame(now) {
     ctx.lineWidth = 4; ctx.strokeStyle = '#FFFFFF'; ctx.strokeText(p.text, sx, sy - 90 * z - rise); ctx.fillStyle = p.color || '#C98A1E'; ctx.fillText(p.text, sx, sy - 90 * z - rise);
     ctx.restore();
   }
-  if (sceneName === 'home') { drawVisitors(z); drawFarm(z); }
-  drawPet(z);
-  drawDaylight(z);
+  while (setTimeout0.length) setTimeout0.shift()();
 }
 
 // Sun by day, warm evening light, then night with lamps glowing.
 const setTimeout0 = [];
 function drawWeather(z) {
   if (world.interior) return;
-  const w = weatherNow();
-  if (w === 'cloudy' || w === 'rain' || w === 'snow') { ctx.fillStyle = w === 'rain' ? 'rgba(60,80,110,.16)' : w === 'snow' ? 'rgba(235,242,255,.14)' : 'rgba(90,100,120,.08)'; ctx.fillRect(0, 0, W, H); }
-  if (S.settings.reduced) return;
-  if (w === 'rain') { ctx.strokeStyle = 'rgba(200,225,255,.55)'; ctx.lineWidth = 1.3; ctx.beginPath(); for (let k = 0; k < 140; k++) { const x = ((k * 97.3 + time * 60) % (W + 80)) - 40, y = ((k * 53.7 + time * 620) % (H + 60)) - 30; ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 14); } ctx.stroke(); }
-  if (w === 'snow') { ctx.fillStyle = 'rgba(255,255,255,.9)'; for (let k = 0; k < 110; k++) { const x = ((k * 97.3 + Math.sin(time + k) * 20 + time * 12) % (W + 40)) - 20, y = ((k * 61.1 + time * 46) % (H + 40)) - 20; ctx.beginPath(); ctx.arc(x, y, 1.4 + (k % 3), 0, 7); ctx.fill(); } }
+  const w = weatherNow(), still = S.settings.reduced;
+  if (sky.grey > 0.01) { ctx.fillStyle = `rgba(108,120,140,${0.2 * sky.grey})`; ctx.fillRect(0, 0, W, H); }
+  if (!S.settings.saver) R.drawMist(ctx, toScreen, z, still ? 0 : time, R.mistAt(hourOf(S.progress.clock), sky.rain));
+  if (still) return;
+  if (sky.rain > 0.05) { ctx.save(); ctx.globalAlpha = sky.rain; R.drawRain(ctx, W, H, time); ctx.restore(); }
+  if (w === 'snow') { ctx.fillStyle = 'rgba(255,255,255,.9)'; for (let k = 0; k < 130; k++) { const d = 0.5 + (k % 5) * 0.2, x = ((k * 97.3 + Math.sin(time * d + k) * 24 + time * 14 * d) % (W + 40)) - 20, y = ((k * 61.1 + time * 52 * d) % (H + 40)) - 20; ctx.beginPath(); ctx.arc(x, y, 0.8 + d * 1.7, 0, 7); ctx.fill(); } }
+}
+// Windows light up one by one, busiest in the evening. They're drawn on their own layer in the same back to
+// front order as the town, and everything nearer rubs out what it covers, so no light shines through a wall.
+let glowLayer = null;
+function drawLitWindows(z, hr, k) {
+  const share = R.litShare(hr); if (!share) return;
+  glowLayer ||= document.createElement('canvas');
+  const s = S.settings.saver ? 0.5 : 1, g = glowLayer.getContext('2d');
+  if (glowLayer.width !== Math.round(W * s) || glowLayer.height !== Math.round(H * s)) { glowLayer.width = Math.round(W * s); glowLayer.height = Math.round(H * s); }
+  g.setTransform(s, 0, 0, s, 0, 0); g.clearRect(0, 0, W, H);
+  let any = false;
+  for (const t of drawn) {
+    if (!t.sprite || !t.o) continue;
+    const [sx, sy] = toScreen(t.ax, t.ay), has = t.o.w && t.sprite.wins && t.sprite.wins.length;
+    if (any) { g.globalCompositeOperation = 'destination-out'; t.sprite.draw(g, sx, sy, z * (t.o.grow || 1)); g.globalCompositeOperation = 'source-over'; }
+    if (has) { R.drawWindows(g, t.sprite.wins, sx, sy, z, share, hashStr(t.o.id || t.o.name || t.o.kind), k); any = true; }
+  }
+  if (any) ctx.drawImage(glowLayer, 0, 0, W, H);
 }
 function drawDaylight(z) {
-  while (setTimeout0.length) setTimeout0.shift()();
   drawWeather(z);
   const hr = hourOf(S.progress.clock), [r, g, b, a] = skyTint(hr);
   ctx.save();
   ctx.globalAlpha = Math.max(0, 1 - a * 2.2); ctx.fillStyle = gradients().sun; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
-  if (a > 0.005) { ctx.fillStyle = `rgba(${r | 0},${g | 0},${b | 0},${a})`; ctx.fillRect(0, 0, W, H); }
+  if (world.interior) { if (a > 0.005) { ctx.fillStyle = `rgba(${r | 0},${g | 0},${b | 0},${a})`; ctx.fillRect(0, 0, W, H); } }
+  else { // outdoors the light colours everything it falls on, so shadows stay deep and lamps stand out
+    const [lr, lg, lb] = R.lightAt(hr); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgb(${lr | 0},${lg | 0},${lb | 0})`; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over';
+  }
   if (a > 0.15) {
     ctx.globalCompositeOperation = 'lighter';
     const k = Math.min(1, (a - 0.15) / 0.25);
@@ -1520,14 +1535,12 @@ function drawDaylight(z) {
         if (outdoors) { const [gx, gy] = toScreen(t.ax, t.ay, 0); F.lampGlow(ctx, gx, gy, 120 * z, 0.22 * k); } // a pool of light on the ground
         continue;
       }
-      // lit windows: homes and shops glow warmly from the inside after dark
-      if (outdoors && o.w >= 2 && o.d >= 2 && o.i != null && (o.home || o.kind === 'house' || o.kind === 'building' || o.style || o.type)) {
-        const [sx, sy] = toScreen(o.i + o.w * 0.5, o.j + o.d, 22), [ex, ey] = toScreen(o.i + o.w, o.j + o.d * 0.5, 22);
-        if (sx < -200 || sx > W + 200 || sy < -200 || sy > H + 200) continue;
-        F.lampGlow(ctx, sx, sy, 60 * z, 0.2 * k); F.lampGlow(ctx, ex, ey, 60 * z, 0.15 * k);
+      if (outdoors && o.w && t.sprite && t.sprite.wins && t.sprite.wins.length) { // light spilling onto the pavement
+        const [gx, gy] = toScreen(o.i + o.w * 0.5, o.j + o.d + 0.2, 4); if (gx > -120 && gx < W + 120 && gy > -120 && gy < H + 120) F.lampGlow(ctx, gx, gy, 80 * z, 0.14 * k);
       }
     }
     if (outdoors) {
+      drawLitWindows(z, hr, k);
       // your animal carries a soft little light, so you never lose them in the dark
       const [px, py] = toScreen(player.x, player.y, 30);
       F.lampGlow(ctx, px, py, 110 * z, 0.28 * k);
@@ -1554,15 +1567,13 @@ function edgeLines(i, j, test, drop = 0) {
     ctx.moveTo(ax, ay + d); ctx.lineTo(bx, by + d);
   }
 }
-function drawPond(i, j, sx, sy, z) {
-  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + 64 * z, sy + 32 * z); ctx.lineTo(sx, sy + 64 * z); ctx.lineTo(sx - 64 * z, sy + 32 * z); ctx.closePath();
-  ctx.fillStyle = '#66C3E2'; ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.6 * z;
-  const ph = (time * 0.6 + (i * 3 + j) * 0.37) % 1;
-  ctx.globalAlpha = 1 - ph; ctx.beginPath(); ctx.ellipse(sx, sy + 32 * z, (8 + ph * 22) * z, (3 + ph * 9) * z, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
-  if ((i * 5 + j * 3) % 4 === 0) { ctx.fillStyle = '#4FAE5A'; ctx.beginPath(); ctx.ellipse(sx - 16 * z, sy + 30 * z, 10 * z, 5 * z, 0, 0.4, 6.0); ctx.lineTo(sx - 16 * z, sy + 30 * z); ctx.fill(); ctx.fillStyle = '#F7A8C4'; ctx.beginPath(); ctx.arc(sx - 14 * z, sy + 27 * z, 3 * z, 0, 7); ctx.fill(); }
-  ctx.strokeStyle = '#D9CBB3'; ctx.lineWidth = 4 * z;
-  ctx.beginPath(); edgeLines(i, j, (a, b) => world.get(a, b) !== T.POND); ctx.stroke();
+function drawPond(i, j, sx, sy, z) { // rings from fish and flies, and lily pads; the pond itself is part of the terrain
+  const ph = (time * 0.35 + (i * 3 + j) * 0.37) % 1;
+  if ((i * 7 + j * 5) % 3 === 0 && !S.settings.reduced) { ctx.strokeStyle = `rgba(235,248,255,${0.5 * (1 - ph)})`; ctx.lineWidth = 1.3 * z; ctx.beginPath(); ctx.ellipse(sx, sy + 32 * z, (4 + ph * 26) * z, (2 + ph * 11) * z, 0, 0, 7); ctx.stroke(); }
+  if ((i * 5 + j * 3) % 4 !== 0) return;
+  for (const [ox, oy, r, col] of [[-16, 30, 10, '#4E7F3C'], [2, 37, 7, '#6A9A48'], [-28, 38, 6, '#5C8C42']]) { const x = sx + (ox + Math.sin(time * 0.5 + ox) * 0.8) * z, y = sy + oy * z; ctx.fillStyle = 'rgba(10,40,50,.3)'; ctx.beginPath(); ctx.ellipse(x + z, y + 1.6 * z, r * z, r * 0.5 * z, 0, 0, 7); ctx.fill(); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y); ctx.ellipse(x, y, r * z, r * 0.5 * z, 0, 0.4, 6.0); ctx.fill(); }
+  for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283; ctx.fillStyle = k % 2 ? '#F4C6D4' : '#FBE6EC'; ctx.beginPath(); ctx.ellipse(sx + (-15 + Math.cos(a) * 2.8) * z, sy + (27 + Math.sin(a) * 1.5) * z, 2.6 * z, 1.4 * z, a, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#E8B93C'; ctx.beginPath(); ctx.arc(sx - 15 * z, sy + 26.4 * z, 1.4 * z, 0, 7); ctx.fill();
 }
 
 // How a character is drawn this frame: seated blend, three-quarter turn, glide offset.
@@ -1593,6 +1604,9 @@ function drawThing(t, z) {
   } else if (t.o.grow) t.sprite.draw(ctx, sx, sy, z * t.o.grow);
   else if (t.flipX) { ctx.save(); ctx.translate(sx, sy); ctx.scale(-1, 1); t.sprite.draw(ctx, 0, 0, z); ctx.restore(); }
   else t.sprite.draw(ctx, sx, sy, z);
+  if ((t.o.kind === 'house' || t.o.kind === 'myhome') && !t.o.style && !world.interior && !S.settings.reduced && !S.settings.saver) { // chimney smoke on cool mornings and evenings
+    const h = hourOf(S.progress.clock); if (h < 9 || h > 17 || treeSeason === 3) { const [px, py] = A.P(0.2 + (t.o.w - 0.4) * 0.68 + 0.12, 0.2 + (t.o.d - 0.4) * 0.2 + 0.12, 130); R.drawSmoke(ctx, sx + px * z, sy + py * z, z, time, t.ax); }
+  }
   if (t.live === 'fountain') A.drawFountainWater(ctx, sx, sy, z, time);
   else if (t.live === 'clock') A.drawClockHands(ctx, sx, sy, z, new Date());
   else if (t.live === 'sunwheel') A.drawSunwheel(ctx, sx, sy, z, time);

@@ -10,6 +10,7 @@ Play it at **https://willowvale-animal-town.onrender.com**. The same game runs a
 
 - Illustrated 2.5D island drawn on a 2D canvas with no 3D library and no image downloads. It has four districts (Willow Park, Old Town, Bluewater Quay, Fernhill Heights), a town square, eight places to visit, twelve homes, the Sunwheel and the windmill.
 - Seven themed towns: Willowvale, then Maple Row, Skyhaven, Lumen Labs, Lantern Quarter, Sakura Hill and Marigold Bazaar, reached by bus and unlocked by finishing each town's tasks or skipping them with coins.
+- A natural world drawn entirely in code: curved beaches with surf and shallows, a pond with reeds, textured paving in every town, and leafy trees that sway. Shadows follow the sun through the day, windows light up after dark, and rain leaves puddles. Trees and lawns turn with the seasons, and winter brings snow to the ground and roofs.
 - Sims-style needs (hunger, energy, fun, social, hygiene, comfort), a day clock, weather and seasons. With **free will** on (the default), your animal looks after itself when you stop tapping.
 - Twelve original animal neighbours who wander, remember you, gossip and can be befriended, with requests, gifts and friendship hearts.
 - Gathering, gardening, cooking, crafting, fishing and bug catching, a bag and collection book, a market, three daily quests, and mini-games.
@@ -50,7 +51,7 @@ Requires Node.js 20+.
 
 Open http://localhost:3000 and start as a guest. `.env.example` sets `MONGODB_URI=memory://test`, an in-memory database that is wiped on restart, so accounts work locally. Leave `MONGODB_URI` empty for guest-only play, or point it at a free Atlas M0 cluster. The game has no CDN dependencies, so it also runs offline in the Android shell; the Google Fonts stylesheet is optional.
 
-    npm test        # 69 tests: game rules, towns, safety, smoke
+    npm test        # game rules, towns, safety, smoke
     npm run check   # syntax-check every module, then run the tests
 
 ## Code layout
@@ -61,6 +62,7 @@ Open http://localhost:3000 and start as a guest. `.env.example` sets `MONGODB_UR
 | `public/app.js` | Engine, input and UI |
 | `public/js/world.js` | Map, districts, homes, places, neighbours, pathfinding |
 | `public/js/cities.js`, `cityart.js` | The seven towns and their art |
+| `public/js/realism.js` | Terrain, water, sun and shadows, weather, foliage and surface textures |
 | `public/js/art.js`, `character.js` | Procedural art and animal styling |
 | `public/js/sim.js`, `life.js`, `townlife.js` | Needs and objects; items, quests, weather; neighbour life |
 | `public/js/estate.js`, `fate.js`, `dice.js` | Paws & Properties: property market, fate cards, loans and zoning |
