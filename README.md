@@ -94,3 +94,7 @@ It is a debug build for testing, not a signed Play Store release. A release need
 - The server checks saves for shape, size and format version, but coins and progress come from the player's own device. That suits personal worlds; anything shared (trading between players, server-side rankings, a shared economy) would need checks on the server.
 - Characters and buildings are procedural vector art. Real-device performance QA and further accessibility testing remain.
 - Not yet a child-safe public production service. Public child access needs a privacy policy, parental consent, legal review, reporting and moderation, data deletion and abuse protection.
+
+## Ironvale
+
+[`ironvale/`](ironvale/README.md) is a separate 3D action game for older players that grew out of this one. It isn't served by this site or included in the Android or Reddit builds.

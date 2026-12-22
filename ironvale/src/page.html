@@ -1,0 +1,28 @@
+<title>Ironvale</title>
+<meta name="claude:search" content="A 3D open-city action game with a third-person and first-person view. Fight two rival gangs with guns and cars, buy city blocks, collect rent, raid and defend property, and play as a protector or an outlaw. Mixes a shooter with a property-trading board game.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600;700&display=swap">
+<style>/*CSS*/</style>
+<canvas id="view" tabindex="0" aria-label="Ironvale game view"></canvas>
+<div id="scope" hidden></div><div id="hurt"></div>
+<div id="hud" hidden>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="hitmark"></div><div id="marks"></div><div id="dmg"></div>
+  <div class="tl"><canvas id="mini" width="320" height="320"></canvas><div id="place"></div><div id="clock"></div></div>
+  <div class="tr"><div id="cash">$0</div><div id="income"></div><div id="wanted" aria-label="Wanted level"></div><div id="honor"><span></span><div><i></i></div></div></div>
+  <div id="goal"><small>Objective</small><p></p></div>
+  <div id="feed" role="status"></div><div id="banner"><b></b><span></span></div>
+  <div class="bl"><div class="bar hp"><i></i><span></span></div><div class="bar ar"><i></i><span></span></div><div id="crew"></div></div>
+  <div class="br"><div id="nade"></div><div id="ammo"><b></b><span></span></div><div id="gun"></div><div id="slots"></div></div>
+  <div id="prompt" hidden></div><div id="cap" hidden><span></span><div><i></i></div></div>
+</div>
+<div id="touch" hidden><div id="stick"><i></i></div><button data-t="fire">Fire</button><button data-t="aim">Aim</button><button data-t="jump">Jump</button><button data-t="reload">Reload</button><button data-t="swap">Gun</button><button data-t="nade">Bomb</button><button data-t="use">Use</button><button data-t="view">View</button><button data-t="map">Map</button><button data-t="pause">Menu</button></div>
+<div id="panel" class="sheet" hidden role="dialog" aria-modal="true"></div>
+<div id="title">
+  <div class="card"><h1>Ironvale</h1><p class="lead">Two gangs run this city. Take it from them, block by block.</p>
+    <div id="heroes" role="radiogroup" aria-label="Choose your animal"></div>
+    <div id="sides" role="radiogroup" aria-label="Choose your side"><button data-side="good" role="radio"><b>Protector</b><span>The City Guard backs you up, and people sell to you for less.</span></button><button data-side="bad" role="radio"><b>Outlaw</b><span>Shakedowns pay double and you take blocks faster. The Guard will be watching.</span></button></div>
+    <div class="go"><button id="start" class="main">Start a new game</button><button id="resume" hidden>Continue</button></div>
+    <p class="keys" id="keys"></p></div>
+</div>
+<div id="nogl" hidden><h1>Ironvale needs 3D graphics</h1><p>This browser has WebGL turned off. Turn on hardware acceleration in its settings, or open the page in another browser.</p></div>
+<script>/*JS*/</script>
