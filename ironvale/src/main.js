@@ -48,9 +48,11 @@ const FX = (() => {
 // ---------- people ----------
 const CREW = { you: ['', '#35665f', '#35e0b0'], ally: ['cap', '#3a6e64', '#35e0b0'], fang: ['', '#8a2c38', '#e0384a'], claw: ['', '#94752f', '#f0c050'], guard: ['helmet', '#3c639e', '#9cc4f0'], thug: ['cap', '#3b3b42', '#c86b3c'] };
 const KIND = { fang: ['wolf', 'boar', 'wolf'], claw: ['lynx', 'raccoon', 'lynx'], guard: ['hound', 'bear'], thug: ['raccoon', 'boar'], civ: ['rabbit', 'fox', 'bear', 'raccoon', 'hound', 'lynx'], ally: ['fox', 'bear', 'hound', 'rabbit'] };
+// A dozen regulars, so the city never has to build new models mid-fight.
+const TOWNSFOLK = [['rabbit', '#7a4b52', '#d9cdb4'], ['fox', '#4a6272', '#c7d4d8'], ['bear', '#87754c', '#e2c06a'], ['raccoon', '#5b6b4a', '#d9cdb4'], ['hound', '#6d5a7d', '#c7d4d8'], ['lynx', '#a0785a', '#e2c06a'], ['rabbit', '#4a6272', '#e2c06a'], ['bear', '#6d5a7d', '#d9cdb4'], ['hound', '#7a4b52', '#e2c06a'], ['fox', '#87754c', '#d9cdb4'], ['lynx', '#5b6b4a', '#c7d4d8'], ['raccoon', '#a0785a', '#c7d4d8']];
 function spawn(fac, x, z, o = {}) {
-  const [gear, coat, trim] = fac === 'civ' ? ['', pick(['#7a4b52', '#4a6272', '#87754c', '#5b6b4a', '#6d5a7d', '#a0785a']), pick(['#d9cdb4', '#c7d4d8', '#e2c06a'])] : CREW[fac], boss = o.boss;
-  const b = makeBody(o.kind || pick(KIND[fac]), coat, trim, boss ? 'boss' : gear, boss ? 1.25 : 1), hp = o.hp || { civ: 50, guard: 95, ally: 110 }[fac] || 75;
+  const who = fac === 'civ' ? pick(TOWNSFOLK) : null, [gear, coat, trim] = who ? ['', who[1], who[2]] : CREW[fac], boss = o.boss;
+  const b = makeBody(o.kind || (who ? who[0] : pick(KIND[fac])), coat, trim, boss ? 'boss' : gear, boss ? 1.25 : 1), hp = o.hp || { civ: 50, guard: 95, ally: 110 }[fac] || 75;
   const a = { fac, b, pos: V(x, 0, z), yaw: rnd(6.3), pitch: 0, vy: 0, hp, max: hp, weapon: o.weapon || (fac === 'civ' ? 'fists' : 'pistol'), fireT: rnd(1), burst: 0, thinkT: rnd(0.3), target: null, seen: V(), home: o.home || null, speed: 0, alert: 0, down: 0, size: boss ? 1.25 : 1, side: pick([-1, 1]), dir: { x: 0, z: 0 }, ...o };
   a.pos.set(x, 0, z); if (a.weapon !== 'fists') holdGun(b, a.weapon); b.root.position.copy(a.pos); b.root.rotation.y = a.yaw; scene.add(b.root); actors.push(a); return a;
 }
@@ -105,7 +107,8 @@ function playerShoot() {
 function reload() { const p = player, w = WEAPONS[p.weapon], g = p.guns[p.weapon]; if (w.melee || p.reloadT > 0 || g.mag >= w.mag || g.ammo <= 0) return; p.reloadT = w.reload; SND.sfx('reload'); }
 function swap(kind) { const p = player; if (!p.guns[kind] || p.weapon === kind) return; p.weapon = kind; p.reloadT = 0; p.fireT = 0.2; holdGun(p.b, kind); viewGun.geometry = gunGeometry(kind); SND.sfx('click'); }
 function cycle(n) { const have = ORDER.filter(k => player.guns[k]); swap(have[(have.indexOf(player.weapon) + n + have.length) % have.length]); }
-function throwShell(kind, p, v, src) { const m = new THREE.Mesh(kind === 'rocket' ? new THREE.CapsuleGeometry(0.09, 0.4, 3, 8) : new THREE.IcosahedronGeometry(0.12, 1), new THREE.MeshStandardMaterial({ color: kind === 'rocket' ? '#c8772e' : '#3f4a35' })); m.position.copy(p); scene.add(m); shells.push({ kind, m, v, src, t: kind === 'rocket' ? 5 : 2.1 }); }
+const SHELL = { rocket: [new THREE.CapsuleGeometry(0.09, 0.4, 3, 8), new THREE.MeshStandardMaterial({ color: '#c8772e' })], nade: [new THREE.IcosahedronGeometry(0.12, 1), new THREE.MeshStandardMaterial({ color: '#3f4a35' })] };
+function throwShell(kind, p, v, src) { const m = new THREE.Mesh(...SHELL[kind]); m.position.copy(p); scene.add(m); shells.push({ kind, m, v, src, t: kind === 'rocket' ? 5 : 2.1 }); }
 function grenade() { const p = player; if (p.nades <= 0 || p.down || p.car) return; p.nades--; const d = look(); throwShell('nade', p.pos.clone().setY(p.pos.y + 1.6), d.multiplyScalar(15).add(V(0, 4.5, 0)), p); p.punch = 1; }
 function explode(p, r, dmg, src) { FX.boom(p, r); noise(src); for (const a of everyone()) { if (a.down) continue; const d = a.pos.distanceTo(p); if (d < r) { hurt(a, dmg * (1 - d / r * 0.75) * (a === src ? 0.45 : 1), src, false, a.pos.clone().setY(1)); a.vy = Math.max(a.vy || 0, 4); } } for (const c of [...cars]) { const d = c.pos.distanceTo(p); if (d < r + 1) hurtCar(c, dmg * 1.3 * (1 - d / (r + 1)), src); } }
 
@@ -131,7 +134,8 @@ function knock(a, src) {
 function honor(n) { E.honor = X.clampHonor(E.honor + n); }
 function crime(n, why) { if (G.wanted < 5) G.wanted = Math.min(5, G.wanted + n); G.calm = 0; for (const a of actors) if (a.fac === 'guard') a.angry = 40; if (why) say(why + '. The Guard is after you.', 'bad'); }
 function declare(who, why) { if (E.war[who] || E.out[who]) return; E.war[who] = true; G.raidT = Math.min(G.raidT, 55); banner('War with the ' + X.RIVALS[who].name, why || 'Their blocks are yours to take. They will come for yours.'); SND.sfx('alarm'); }
-function drop(p, kind, v) { const m = new THREE.Mesh(kind === 'cash' ? new THREE.BoxGeometry(0.42, 0.14, 0.24) : new THREE.BoxGeometry(0.36, 0.26, 0.26), new THREE.MeshStandardMaterial({ color: kind === 'cash' ? '#6cc46a' : '#b58a3c', emissive: kind === 'cash' ? '#2f7a30' : '#6a4a10', emissiveIntensity: 0.7 })); m.position.set(p.x, 0.5, p.z); scene.add(m); drops.push({ m, kind, v, t: 40 }); }
+const DROP = { cash: [new THREE.BoxGeometry(0.42, 0.14, 0.24), new THREE.MeshStandardMaterial({ color: '#6cc46a', emissive: '#2f7a30', emissiveIntensity: 0.7 })], ammo: [new THREE.BoxGeometry(0.36, 0.26, 0.26), new THREE.MeshStandardMaterial({ color: '#b58a3c', emissive: '#6a4a10', emissiveIntensity: 0.7 })] };
+function drop(p, kind, v) { const m = new THREE.Mesh(...DROP[kind]); m.position.set(p.x, 0.5, p.z); scene.add(m); drops.push({ m, kind, v, t: 40 }); }
 let hurtK = 0;
 function downed() {
   const p = player; p.down = 0.001; p.hp = 0; leaveCar(); const jailed = G.wanted > 0, fee = Math.round(E.money.you * (jailed ? 0.12 : 0.08)); banner(jailed ? 'Locked up' : 'You went down', jailed ? `The Guard fines you ${money(fee)}` : `The clinic bill is ${money(fee)}`); SND.sfx('bad');
@@ -169,7 +173,7 @@ const REACH = { shotgun: 9, smg: 15, pistol: 17, rifle: 26, sniper: 45, launcher
 function think(a) {
   if (a.fac === 'civ' || a.leaving) return; const t = a.target; if (t && (t.down || t.gone || !foe(a, t))) a.target = null;
   let best = null, bd = a.fac === 'ally' ? 38 : 34; for (const b of everyone()) { if (b === a || b.down || !foe(a, b)) continue; const d = a.pos.distanceTo(b.pos) * (b.you ? 0.95 : 1); if (d < bd && (d < 7 || a.target || Math.cos(Math.atan2(-(b.pos.x - a.pos.x), -(b.pos.z - a.pos.z)) - a.yaw) > -0.2) && sees(a, b, 46)) { bd = d; best = b; } }
-  if (best) { if (!a.target) a.react = rnd(0.35, 0.8); a.target = best; a.seen.copy(best.pos); a.lost = 0; } else if (a.target && !sees(a, a.target, 60)) a.lost = (a.lost || 0) + 0.3; if (a.lost > (a.raider ? 4 : 9)) { a.target = null; a.lost = 0; }
+  if (best) { if (!a.target) a.react = best.you ? rnd(0.7, 1.5) : rnd(0.35, 0.8); a.target = best; a.seen.copy(best.pos); a.lost = 0; } else if (a.target && !sees(a, a.target, 60)) a.lost = (a.lost || 0) + 0.3; if (a.lost > (a.raider ? 4 : 9)) { a.target = null; a.lost = 0; }
 }
 function go(a, x, z, sp, dt) { city.steer(city.field(x, z), a.pos, tmp); a.dir.x += (tmp.x - a.dir.x) * Math.min(1, dt * 7); a.dir.z += (tmp.z - a.dir.z) * Math.min(1, dt * 7); a.want = sp; a.face = Math.atan2(-a.dir.x, -a.dir.z); }
 function civ(a, dt) {
@@ -193,10 +197,12 @@ function act(a, dt) {
   else if (a.home) { const d = Math.hypot(a.home.x - a.pos.x, a.home.z - a.pos.z); if (d > (a.raider ? 3.2 : a.home.r)) go(a, a.home.x, a.home.z, a.raider ? 4.8 : 2.2, dt); else if (!a.raider) { a.rest = (a.rest || 0) - dt; if (a.rest < -4) a.rest = rnd(2, 5); if (a.rest < 0) { a.dir.x = Math.sin(a.side * 2 + G.time * 0.1); a.dir.z = Math.cos(a.side * 2 + G.time * 0.1); a.want = 1; a.face = Math.atan2(-a.dir.x, -a.dir.z); } } }
   else if (a.fac === 'guard') { if (G.wanted && a.angry > 0) go(a, player.pos.x, player.pos.z, 4.6, dt); else civ(a, dt); }
 }
+// The more people shooting at you, the less each one hits, so a crowd is dangerous but not instant.
+const shooters = me => Math.min(6, actors.reduce((n, a) => n + (a !== me && a.target === player && a.vis && !a.down ? 1 : 0), 0));
 function fireAt(a, t, w, d) {
   if (w.melee) { if (d < 1.9) { a.fireT = 0.9; a.punch = 1; hurt(t, 9, a, false, t.pos.clone().setY(1.2)); SND.sfx('punch'); } return; }
-  if (a.burst <= 0) a.burst = w.semi ? 1 + Math.floor(rnd(2)) : 3 + Math.floor(rnd(4)); a.burst--; a.fireT = a.burst > 0 ? Math.max(w.rate, w.semi ? 0.32 : 0.1) : rnd(0.7, 1.5) * (a.boss ? 0.6 : 1); a.alert = Math.max(a.alert, 6);
-  const from = muzzle(a), to = t.pos.clone().setY(t.pos.y + 1.05), o = a.pos.clone().setY(a.pos.y + 1.45 * a.size), dir = to.sub(o).normalize(), miss = (a.boss ? 0.032 : a.fac === 'ally' ? 0.042 : 0.055) + (t.speed || 0) * 0.005 + (t.you && t.car ? 0.03 : 0);
+  if (a.burst <= 0) a.burst = w.semi ? 1 + Math.floor(rnd(2)) : 3 + Math.floor(rnd(4)); a.burst--; a.fireT = a.burst > 0 ? Math.max(w.rate, w.semi ? 0.32 : 0.1) : rnd(0.9, 1.9) * (a.boss ? 0.6 : 1); a.alert = Math.max(a.alert, 6);
+  const from = muzzle(a), to = t.pos.clone().setY(t.pos.y + 1.05), o = a.pos.clone().setY(a.pos.y + 1.45 * a.size), dir = to.sub(o).normalize(), miss = (a.boss ? 0.032 : a.fac === 'ally' ? 0.042 : 0.055) + (t.speed || 0) * 0.007 + (t.you ? 0.022 + 0.012 * shooters(a) : 0) + (t.you && t.car ? 0.03 : 0);
   FX.flash(from, 0.9); SND.shot(a.weapon, a.pos.distanceTo(player.pos)); noise(a); if (t.you && t.car) { if (Math.random() < 0.5) hurtCar(t.car, w.dmg * 0.7, a); FX.tracer(from, t.pos.clone().setY(1)); return; }
   for (let k = 0; k < (w.pellets ? 5 : 1); k++) shootRay(a, o, spreadBy(dir.clone(), miss + (w.pellets ? 0.05 : 0)), w, from, 0.42);
 }
@@ -224,7 +230,7 @@ function populate(dt) {
   const need = G.wanted ? 2 + G.wanted * 2 : 3; if (guards < need) { const s = nearSpot(player.pos, G.wanted ? 28 : 35, G.wanted ? 48 : 75, true); if (s) { const a = spawn('guard', s.x, s.z, { weapon: G.wanted > 3 ? 'rifle' : G.wanted > 1 ? 'smg' : 'pistol' }); if (G.wanted) a.angry = 40; } }
   for (const P of city.props) { // blocks and headquarters fill up as you get near
     const d = Math.hypot(P.X - player.pos.x, P.Z - player.pos.z), who = P.p.owner; P.men = (P.men || []).filter(a => !a.gone && !a.down); if (d > 105) P.filled = null; if (!who || d > 105) continue; const n = who === 'you' ? P.p.guards : 2 + P.p.level + (P.p.d > 3 ? 1 : 0); if (P.men.some(a => a.fac !== (who === 'you' ? 'ally' : who))) P.men.forEach(remove); if (who !== 'you' && G.time < (P.clear || 0)) continue;
-    if (P.filled === who && who !== 'you') { if (d > 90 && P.men.length < n) P.filled = null; continue; } while (P.men.length < n) { const s = nearSpot({ x: P.x, z: P.z }, 2, 7); if (!s) break; P.men.push(spawn(who === 'you' ? 'ally' : who, s.x, s.z, { weapon: who === 'you' ? 'smg' : pick(P.p.d > 3 ? ['smg', 'rifle', 'shotgun'] : ['pistol', 'pistol', 'smg', 'shotgun']), home: { x: P.x, z: P.z, r: 7 }, guardOf: who === 'you' ? P.p : null })); } P.filled = who;
+    if (P.filled === who && who !== 'you') { if (d > 90 && P.men.length < n) P.filled = null; continue; } while (P.men.length < n) { const s = nearSpot({ x: P.x, z: P.z }, 2, 7); if (!s) break; P.men.push(spawn(who === 'you' ? 'ally' : who, s.x, s.z, { hp: who === 'you' ? 190 : 75, weapon: who === 'you' ? 'rifle' : pick(P.p.d > 3 ? ['smg', 'rifle', 'shotgun'] : ['pistol', 'pistol', 'smg', 'shotgun']), home: { x: P.x, z: P.z, r: 7 }, guardOf: who === 'you' ? P.p : null })); } P.filled = who;
   }
   for (const who of ['fang', 'claw']) { if (E.out[who]) continue; const [x, z] = city.spots[who], H = HQ[who], d = Math.hypot(x - player.pos.x, z - player.pos.z); H.men = H.men.filter(a => !a.gone && !a.down); if (d > 100) { H.full = false; continue; } if (H.full) continue; H.full = true; for (let k = H.men.length; k < 7; k++) { const s = nearSpot({ x, z }, 2, 11); if (s) H.men.push(spawn(who, s.x, s.z, { weapon: pick(['smg', 'rifle', 'shotgun', 'pistol']), home: { x, z, r: 9 }, hp: 95 })); } if (!H.men.some(a => a.boss)) H.men.push(spawn(who, x, z, { boss: true, hp: who === 'fang' ? 900 : 1300, weapon: who === 'fang' ? 'shotgun' : 'rifle', kind: who === 'fang' ? 'wolf' : 'lynx', home: { x, z, r: 4 } })); }
   while (cars.filter(c => c.driver === 'npc').length < (touch ? 5 : 9)) { const k = Math.floor(rnd(7)), z = (Math.floor(rnd(6)) - 2.5) * PITCH, x = (k - 3) * PITCH; if (Math.hypot(x - player.pos.x, z - player.pos.z) < 45) { if (Math.random() < 0.02) break; continue; } const c = addCar(x + 2.9, z, 0, pick(['#8e3a34', '#38597a', '#c9c4b6', '#4d5a4a', '#b98a35', '#2f3236', '#7a6a8a']), pick([0, 0, 1]), 'npc'); c.node = [k, clamp(Math.floor(z / PITCH + 3), 0, 6)]; c.d = 0; }
@@ -236,7 +242,7 @@ for (const [x, z, y] of city.carSpots) addCar(x, z, y, pick(['#c0392b', '#d9a520
 function startRaid() {
   const who = ['fang', 'claw'].filter(w => E.war[w] && !E.out[w]); if (!who.length) return; const w = pick(who), p = X.raidTarget(E); if (!p) return; const P = city.props[p.id], n = Math.min(7, 3 + Math.floor(X.owned(E, 'you').length / 3) + (G.mission > 7 ? 1 : 0)), men = [];
   const at = nearSpot({ x: P.x, z: P.z }, 32, 46) || nearSpot({ x: P.x, z: P.z }, 20, 50); if (!at) return; for (let k = 0; k < n; k++) { const s = nearSpot(at, 0, 5) || at; men.push(spawn(w, s.x, s.z, { raider: true, weapon: pick(['pistol', 'smg', 'smg', 'shotgun', 'rifle']), home: { x: P.x, z: P.z, r: 3 } })); }
-  if (P.p.guards && !(P.men || []).some(a => !a.down && !a.gone)) { P.men = []; for (let k = 0; k < P.p.guards; k++) { const s = nearSpot({ x: P.x, z: P.z }, 1, 5); if (s) P.men.push(spawn('ally', s.x, s.z, { weapon: 'smg', home: { x: P.x, z: P.z, r: 7 }, guardOf: P.p, keep: true })); } }
+  if (P.p.guards && !(P.men || []).some(a => !a.down && !a.gone)) { P.men = []; for (let k = 0; k < P.p.guards; k++) { const s = nearSpot({ x: P.x, z: P.z }, 1, 5); if (s) P.men.push(spawn('ally', s.x, s.z, { weapon: 'rifle', hp: 190, home: { x: P.x, z: P.z, r: 7 }, guardOf: P.p, keep: true })); } }
   G.raid = { P, men, hold: 0, t: 0, who: w }; banner(p.name + ' is under attack', `${X.RIVALS[w].name} are on their way. Get there and hold it.`); SND.sfx('alarm');
 }
 function updateRaid(dt) {
